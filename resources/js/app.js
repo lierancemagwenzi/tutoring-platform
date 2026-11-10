@@ -5,6 +5,10 @@ import App from './App.vue'
 import router from './router'
 import { useThemeStore } from './stores/theme'
 import { DASHBOARD_BY_ROLE } from './router/dashboardByRole'
+import { recordVisit } from './services/visitTracking'
+
+// Before the router runs, so redirects can't strip ?ref= off the URL.
+recordVisit()
 
 const app = createApp(App)
 app.use(createPinia()).use(router)

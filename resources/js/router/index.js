@@ -97,6 +97,7 @@ import AdminLegalDocumentEditor from '../pages/admin/LegalDocumentEditor.vue'
 import AdminIntegrations from '../pages/admin/Integrations.vue'
 import AdminSystemHealth from '../pages/admin/SystemHealth.vue'
 import AdminActivityLog from '../pages/admin/ActivityLog.vue'
+import AdminAnalytics from '../pages/admin/Analytics.vue'
 import AdminAccounts from '../pages/admin/AdminAccounts.vue'
 import AdminFinancialRules from '../pages/admin/FinancialRules.vue'
 import AdminFinancialTransactions from '../pages/admin/FinancialTransactions.vue'
@@ -471,6 +472,7 @@ const routes = [
             { path: 'integrations', name: 'admin.integrations', component: AdminIntegrations },
             { path: 'system-health', name: 'admin.system-health', component: AdminSystemHealth },
             { path: 'activity-log', name: 'admin.activity-log', component: AdminActivityLog },
+            { path: 'analytics', name: 'admin.analytics', component: AdminAnalytics },
             { path: 'admins', name: 'admin.admins', component: AdminAccounts },
         ],
     },

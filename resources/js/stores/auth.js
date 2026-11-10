@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import api from '../services/api'
+import { recordLogin } from '../services/visitTracking'
 
 export const useAuthStore = defineStore('auth', {
     state: () => ({
@@ -107,6 +108,7 @@ export const useAuthStore = defineStore('auth', {
             this.token = token
             localStorage.setItem('auth_user', JSON.stringify(user))
             localStorage.setItem('auth_token', token)
+            recordLogin(token)
         },
 
         clearSession() {

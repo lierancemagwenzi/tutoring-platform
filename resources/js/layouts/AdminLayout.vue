@@ -5,6 +5,7 @@ import {
     BanknotesIcon,
     BookOpenIcon,
     ChartBarIcon,
+    ArrowTrendingUpIcon,
     CalendarDaysIcon,
     ChatBubbleLeftRightIcon,
     CheckBadgeIcon,
@@ -68,6 +69,7 @@ const BASE_ADMIN_GROUPS = [
         key: 'platform',
         label: 'Platform',
         items: [
+            { to: '/admin/analytics', label: 'Analytics', icon: ArrowTrendingUpIcon },
             { to: '/admin/quick-setup', label: 'Quick Setup', icon: ClipboardDocumentCheckIcon },
             { to: '/admin/settings', label: 'Settings', icon: Cog6ToothIcon },
             { to: '/admin/integrations', label: 'Integrations', icon: PuzzlePieceIcon },

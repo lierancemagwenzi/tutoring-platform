@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Account\ProfileController;
 use App\Http\Controllers\Api\Admin\ActivityLogController;
 use App\Http\Controllers\Api\Admin\AdminAccountController;
+use App\Http\Controllers\Api\Admin\AnalyticsController;
 use App\Http\Controllers\Api\Admin\BookingManagementController;
 use App\Http\Controllers\Api\Admin\CertificateManagementController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
@@ -46,6 +47,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PayFast\PayFastItnController;
 use App\Http\Controllers\Api\ServiceCategoryController;
 use App\Http\Controllers\Api\SessionFormatController;
+use App\Http\Controllers\Api\SiteVisitController;
 use App\Http\Controllers\Api\Student\AttemptController as StudentAttemptController;
 use App\Http\Controllers\Api\Student\BookingAvailabilityController;
 use App\Http\Controllers\Api\Student\BookingChatController;
@@ -122,6 +124,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/register/student', StudentRegistrationController::class);
 Route::post('/register/tutor', TutorRegistrationController::class);
 Route::get('/legal-documents', LegalDocumentController::class);
+Route::post('/visits', [SiteVisitController::class, 'store'])->middleware('throttle:30,1');
 Route::post('/login', [AuthenticatedSessionController::class, 'store']);
 Route::post('/forgot-password', ForgotPasswordController::class)->middleware('throttle:6,1');
 Route::post('/reset-password', ResetPasswordController::class)->middleware('throttle:6,1');
@@ -132,6 +135,7 @@ Route::post('/accept-admin-invite', AcceptAdminInviteController::class)->middlew
 // itself. The only other thing here is the tutor registration speed test,
 // which comes before email verification in the sign-up flow.
 Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/visits/login', [SiteVisitController::class, 'login'])->middleware('throttle:30,1');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy']);
     Route::get('/me', [AuthenticatedSessionController::class, 'me']);
     Route::post('/email/verify', VerifyEmailController::class);
@@ -572,6 +576,7 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
     Route::middleware('admin')->prefix('admin')->group(function () {
         Route::get('/dashboard', [AdminDashboardController::class, 'show']);
         Route::get('/activity-log', [ActivityLogController::class, 'index']);
+        Route::get('/analytics', [AnalyticsController::class, 'index']);
 
         Route::prefix('grades')->group(function () {
             Route::get('/', [AdminGradeController::class, 'index']);
