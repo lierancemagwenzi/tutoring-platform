@@ -61,6 +61,7 @@ const tiles = computed(() => {
         { label: 'Unique visitors', value: t.visitors, note: 'Different browsers' },
         { label: 'Logged in', value: t.logged_in, note: `${percent(t.logged_in, t.visitors)} of visitors signed in` },
         { label: 'Returning', value: t.returning, note: `${percent(t.returning, t.visitors)} had visited on an earlier day` },
+        { label: 'Sign-ups', value: t.signups, note: 'New students and tutors' },
     ]
 })
 
@@ -85,8 +86,8 @@ onMounted(load)
     <div class="p-8">
         <h1 class="text-body text-2xl font-bold">Analytics</h1>
         <p class="mt-1 text-sm text-muted">
-            Site traffic, sign-ins and returning visitors. Tag ad links with <code>?ref=</code>, e.g.
-            <code>/?ref=instagram</code>, <code>/?ref=facebook</code>, <code>/?ref=tiktok</code>.
+            Site traffic, sign-ups and returning visitors. Tag ad links with <code>?source=</code>, e.g.
+            <code>tutoring.itslearnable.co.za/?source=tiktok</code>, <code>?source=facebook</code>, <code>?source=instagram</code>.
         </p>
 
         <div class="mt-6 flex flex-wrap items-center gap-2">
@@ -122,7 +123,7 @@ onMounted(load)
         </div>
 
         <template v-else-if="data">
-            <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                 <div v-for="tile in tiles" :key="tile.label" class="rounded-2xl bg-card p-5 shadow-elevated">
                     <p class="text-sm text-muted">{{ tile.label }}</p>
                     <p class="mt-1 text-3xl font-bold text-body tabular-nums">{{ tile.value.toLocaleString() }}</p>
@@ -190,6 +191,7 @@ onMounted(load)
 
             <section class="mt-6 rounded-2xl bg-card p-5 shadow-elevated">
                 <h2 class="text-base font-semibold text-body">By source</h2>
+                <p class="mt-1 text-xs text-muted">Each sign-up is credited to the first ad source that person's browser arrived from.</p>
                 <p v-if="data.sources.length === 0" class="mt-4 text-sm text-muted">No visits in this range.</p>
                 <div v-else class="mt-3 overflow-x-auto">
                     <table class="w-full text-sm">
@@ -200,6 +202,7 @@ onMounted(load)
                                 <th class="py-2 text-right font-medium">Visitors</th>
                                 <th class="py-2 text-right font-medium">Logged in</th>
                                 <th class="py-2 text-right font-medium">Login rate</th>
+                                <th class="py-2 text-right font-medium">Sign-ups</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -209,6 +212,7 @@ onMounted(load)
                                 <td class="py-2 text-right tabular-nums">{{ row.visitors.toLocaleString() }}</td>
                                 <td class="py-2 text-right tabular-nums">{{ row.logged_in.toLocaleString() }}</td>
                                 <td class="py-2 text-right tabular-nums">{{ percent(row.logged_in, row.visitors) }}</td>
+                                <td class="py-2 text-right tabular-nums">{{ row.signups.toLocaleString() }}</td>
                             </tr>
                         </tbody>
                     </table>

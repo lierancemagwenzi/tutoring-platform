@@ -1,6 +1,8 @@
 // Records one row per full page load for the admin Analytics page. Ad links
-// carry ?ref=<source> (e.g. tutoring.co.za/?ref=instagram); loads without
-// it count as "direct". Uniques come from a random ID kept in localStorage.
+// carry ?source=<platform> (e.g. tutoring.itslearnable.co.za/?source=tiktok);
+// loads without one count as "direct". ?utm_source= (added by many ad tools)
+// and the older ?ref= are read too. Uniques come from a random ID kept in
+// localStorage.
 //
 // Must run before the router mounts: routes like "/" redirect to /login and
 // drop the query string, so the ref has to be read from the original URL.
@@ -58,6 +60,11 @@ function send(url, payload, token) {
     fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), keepalive: true }).catch(() => {})
 }
 
+function adSource() {
+    const params = new URLSearchParams(window.location.search)
+    return params.get('source') || params.get('utm_source') || params.get('ref')
+}
+
 // One call per full page load. Sends the session token if there is one, so
 // a load by an already-signed-in user counts as logged in.
 export function recordVisit() {
@@ -70,7 +77,7 @@ export function recordVisit() {
         '/api/visits',
         {
             visitor_id: visitorId(),
-            ref: new URLSearchParams(window.location.search).get('ref'),
+            ref: adSource(),
             path: window.location.pathname,
         },
         storedToken(),

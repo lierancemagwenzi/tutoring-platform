@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\SiteVisit;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +20,9 @@ use Illuminate\Support\Facades\DB;
  *  - visitors:        unique browsers (anonymous ID in localStorage)
  *  - logged_in:       visitors who were signed in at some point that period
  *  - returning:       visitors who had already visited on an earlier day
+ *  - signups:         students and tutors who registered in the period, each
+ *                     credited to the first ad source their browser arrived
+ *                     with (see signupsBySource)
  */
 class AnalyticsController extends Controller
 {
@@ -73,24 +78,85 @@ class AnalyticsController extends Controller
         $sources = $inRange()
             ->selectRaw("COALESCE(ref, 'direct') as source, COUNT(*) as loads, COUNT(DISTINCT visitor_id) as visitors, COUNT(DISTINCT CASE WHEN user_id IS NOT NULL THEN visitor_id END) as logged_in")
             ->groupBy(DB::raw("COALESCE(ref, 'direct')"))
-            ->orderByDesc('loads')
-            ->orderBy('source')
             ->get()
-            ->map(fn ($row) => [
+            ->mapWithKeys(fn ($row) => [$row->source => [
                 'source' => $row->source,
                 'loads' => (int) $row->loads,
                 'visitors' => (int) $row->visitors,
                 'logged_in' => (int) $row->logged_in,
-            ]);
+                'signups' => 0,
+            ]])
+            ->all();
+
+        // A source can have sign-ups but no visits in range (clicked the ad
+        // last month, registered this month), so it may need its own row.
+        $signups = $this->signupsBySource($from, $to);
+        foreach ($signups as $source => $count) {
+            $sources[$source] ??= ['source' => $source, 'loads' => 0, 'visitors' => 0, 'logged_in' => 0, 'signups' => 0];
+            $sources[$source]['signups'] = $count;
+        }
+
+        usort($sources, fn ($a, $b) => [$b['loads'], $b['signups'], $a['source']] <=> [$a['loads'], $a['signups'], $b['source']]);
 
         return response()->json([
             'from' => $from,
             'to' => $to,
-            'totals' => $this->summarise($totals),
+            'totals' => [...$this->summarise($totals), 'signups' => array_sum($signups)],
             'daily' => $this->series($daily, 'date'),
             'weekly' => $this->series($weekly, 'week_start'),
             'sources' => $sources,
         ]);
+    }
+
+    /**
+     * Students and tutors who registered between $from and $to (South
+     * African days), counted by where they came from.
+     *
+     * Registering signs the browser in, which tags that day's visits with the
+     * new user's ID; through that browser's anonymous visitor ID we find the
+     * first visit, up to the sign-up day, that arrived with an ad source.
+     * No tagged visit = "direct".
+     *
+     * @return array<string, int>
+     */
+    private function signupsBySource(string $from, string $to): array
+    {
+        $users = User::query()
+            ->where('role', '!=', UserRole::Admin)
+            ->whereBetween('created_at', [
+                CarbonImmutable::parse($from, SiteVisit::TIMEZONE)->startOfDay()->setTimezone(config('app.timezone')),
+                CarbonImmutable::parse($to, SiteVisit::TIMEZONE)->endOfDay()->setTimezone(config('app.timezone')),
+            ])
+            ->get(['id', 'created_at']);
+
+        $visitorsByUser = SiteVisit::query()
+            ->whereIn('user_id', $users->pluck('id'))
+            ->distinct()
+            ->get(['user_id', 'visitor_id'])
+            ->groupBy('user_id')
+            ->map(fn ($rows) => $rows->pluck('visitor_id')->all());
+
+        // Oldest first, so the first match per user is their first touch.
+        $taggedVisits = SiteVisit::query()
+            ->whereIn('visitor_id', $visitorsByUser->flatten()->unique())
+            ->whereNotNull('ref')
+            ->orderBy('visited_on')
+            ->orderBy('id')
+            ->get(['visitor_id', 'ref', 'visited_on']);
+
+        $counts = [];
+        foreach ($users as $user) {
+            $signedUpOn = $user->created_at->setTimezone(SiteVisit::TIMEZONE)->toDateString();
+            $visitors = $visitorsByUser[$user->id] ?? [];
+
+            $first = $taggedVisits->first(fn ($visit) => in_array($visit->visitor_id, $visitors, true)
+                && substr((string) $visit->visited_on, 0, 10) <= $signedUpOn);
+
+            $source = $first?->ref ?? 'direct';
+            $counts[$source] = ($counts[$source] ?? 0) + 1;
+        }
+
+        return $counts;
     }
 
     private function bucket(): array

@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import api from '../../services/api'
 import { ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 import { useAdminDashboardStore } from '../../stores/adminDashboard'
 import { useAdminQuickSetupStore } from '../../stores/adminQuickSetup'
@@ -10,8 +11,20 @@ const quickSetup = useAdminQuickSetupStore()
 const activityLog = useAdminActivityLogStore()
 const loading = ref(true)
 const errorMessage = ref('')
+const traffic = ref(null)
+
+// Loaded on its own so a failure here never blocks the rest of the dashboard.
+// The analytics endpoint defaults to the last 30 days.
+async function loadTraffic() {
+    try {
+        traffic.value = (await api.get('/admin/analytics')).data
+    } catch {
+        traffic.value = null
+    }
+}
 
 onMounted(async () => {
+    loadTraffic()
     loading.value = true
     try {
         await Promise.all([dashboard.fetchOverview(), quickSetup.fetchChecklist(), activityLog.fetchList({ per_page: 8 })])
@@ -131,6 +144,36 @@ const STAT_GROUPS = [
                             : `${quickSetup.progress.required_total - quickSetup.progress.required_completed} required configuration items need attention.`
                     }}
                 </p>
+            </section>
+
+            <section v-if="traffic" class="mt-6 rounded-2xl bg-card p-5 shadow-elevated">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-body font-bold">Where users come from <span class="text-sm font-normal text-muted">· last 30 days</span></h2>
+                    <router-link to="/admin/analytics" class="text-accent text-sm font-semibold">View Analytics</router-link>
+                </div>
+                <p class="mt-1 text-xs text-muted">
+                    {{ traffic.totals.visitors.toLocaleString() }} visitors &middot; {{ traffic.totals.signups.toLocaleString() }} sign-ups.
+                    Tag ad links with <code>?source=tiktok</code>, <code>?source=facebook</code> or <code>?source=instagram</code>.
+                </p>
+                <p v-if="traffic.sources.length === 0" class="mt-3 text-sm text-muted">No visits yet.</p>
+                <div v-else class="mt-3 overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-muted">
+                                <th class="py-2 font-medium">Source</th>
+                                <th class="py-2 text-right font-medium">Visitors</th>
+                                <th class="py-2 text-right font-medium">Sign-ups</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in traffic.sources" :key="row.source" class="border-t border-border text-body">
+                                <td class="py-2 capitalize">{{ row.source }}</td>
+                                <td class="py-2 text-right tabular-nums">{{ row.visitors.toLocaleString() }}</td>
+                                <td class="py-2 text-right tabular-nums">{{ row.signups.toLocaleString() }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </section>
 
             <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-2">

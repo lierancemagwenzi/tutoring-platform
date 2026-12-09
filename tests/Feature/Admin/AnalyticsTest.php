@@ -118,7 +118,7 @@ class AnalyticsTest extends TestCase
         $response = $this->getJson('/api/admin/analytics?from=2026-11-08&to=2026-11-10');
 
         $response->assertOk()
-            ->assertJsonPath('totals', ['loads' => 6, 'visitors' => 3, 'logged_in' => 1, 'returning' => 2])
+            ->assertJsonPath('totals', ['loads' => 6, 'visitors' => 3, 'logged_in' => 1, 'returning' => 2, 'signups' => 0])
             ->assertJsonPath('daily', [
                 ['date' => '2026-11-10', 'loads' => 2, 'visitors' => 2, 'logged_in' => 0, 'returning' => 1],
                 ['date' => '2026-11-09', 'loads' => 3, 'visitors' => 2, 'logged_in' => 1, 'returning' => 2],
@@ -130,9 +130,9 @@ class AnalyticsTest extends TestCase
                 ['week_start' => '2026-11-02', 'loads' => 1, 'visitors' => 1, 'logged_in' => 0, 'returning' => 0],
             ])
             ->assertJsonPath('sources', [
-                ['source' => 'facebook', 'loads' => 3, 'visitors' => 2, 'logged_in' => 0],
-                ['source' => 'instagram', 'loads' => 2, 'visitors' => 1, 'logged_in' => 1],
-                ['source' => 'direct', 'loads' => 1, 'visitors' => 1, 'logged_in' => 0],
+                ['source' => 'facebook', 'loads' => 3, 'visitors' => 2, 'logged_in' => 0, 'signups' => 0],
+                ['source' => 'instagram', 'loads' => 2, 'visitors' => 1, 'logged_in' => 1, 'signups' => 0],
+                ['source' => 'direct', 'loads' => 1, 'visitors' => 1, 'logged_in' => 0, 'signups' => 0],
             ]);
     }
 
@@ -146,11 +146,66 @@ class AnalyticsTest extends TestCase
             ->assertJsonPath('daily.0', ['date' => '2026-11-10', 'loads' => 0, 'visitors' => 0, 'logged_in' => 0, 'returning' => 0]);
     }
 
+    public function test_signups_are_credited_to_the_first_ad_source_their_browser_arrived_with(): void
+    {
+        // Clicked a TikTok ad in October, came back via Instagram and registered
+        // on 9 Nov: TikTok gets the sign-up, even with no visits in range.
+        $tiktok = $this->signup('2026-11-09 10:00:00');
+        $this->visit(self::A, 'tiktok', '2026-10-01');
+        $this->visit(self::A, 'instagram', '2026-11-09', $tiktok->id);
+
+        // Registered straight from a Facebook ad.
+        $facebook = $this->signup('2026-11-10 08:00:00', 'tutor');
+        $this->visit(self::B, 'facebook', '2026-11-10', $facebook->id);
+
+        // Never arrived with a source; a tagged visit after sign-up doesn't count.
+        $direct = $this->signup('2026-11-08 09:00:00');
+        $this->visit(self::C, null, '2026-11-08', $direct->id);
+        $this->visit(self::C, 'instagram', '2026-11-10', $direct->id);
+
+        // Registered outside the range, and an admin: neither counted.
+        $this->signup('2026-11-07 09:00:00');
+        User::factory()->admin()->create(['created_at' => '2026-11-09 09:00:00']);
+
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        $response = $this->getJson('/api/admin/analytics?from=2026-11-08&to=2026-11-10');
+
+        $response->assertOk()
+            ->assertJsonPath('totals.signups', 3)
+            ->assertJsonPath('sources', [
+                ['source' => 'instagram', 'loads' => 2, 'visitors' => 2, 'logged_in' => 2, 'signups' => 0],
+                ['source' => 'direct', 'loads' => 1, 'visitors' => 1, 'logged_in' => 1, 'signups' => 1],
+                ['source' => 'facebook', 'loads' => 1, 'visitors' => 1, 'logged_in' => 1, 'signups' => 1],
+                ['source' => 'tiktok', 'loads' => 0, 'visitors' => 0, 'logged_in' => 0, 'signups' => 1],
+            ]);
+    }
+
+    public function test_signup_days_follow_south_african_time(): void
+    {
+        // 23:30 UTC on 7 Nov is 01:30 on 8 Nov in South Africa.
+        $user = $this->signup('2026-11-07 23:30:00');
+        $this->visit(self::A, 'tiktok', '2026-11-08', $user->id);
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/admin/analytics?from=2026-11-08&to=2026-11-08')
+            ->assertOk()
+            ->assertJsonPath('totals.signups', 1)
+            ->assertJsonPath('sources.0.signups', 1);
+    }
+
     public function test_non_admin_cannot_view_analytics(): void
     {
         Sanctum::actingAs(User::factory()->create());
 
         $this->getJson('/api/admin/analytics')->assertForbidden();
+    }
+
+    private function signup(string $at, string $role = 'student'): User
+    {
+        $factory = $role === 'tutor' ? User::factory()->tutor() : User::factory();
+
+        return $factory->create(['created_at' => $at]);
     }
 
     private function visit(string $visitor, ?string $ref, string $day, ?int $userId = null): void
